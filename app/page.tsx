@@ -373,7 +373,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:py-8">
           <div className="max-w-4xl">
             <p className="text-sm font-black uppercase tracking-[0.24em] text-yellow-400 sm:text-base">
-              🖤 BLACK FRIDAY 2026
+              🎁 OFERTAS DE NATAL E FIM DE ANO
             </p>
             <p className="mt-2 text-xl font-black leading-tight sm:text-2xl">
               Central de cupons verificados — parceiros e marcas monitoradas
