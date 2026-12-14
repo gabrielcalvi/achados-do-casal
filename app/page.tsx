@@ -369,17 +369,17 @@ export default function Home() {
         </div>
       </header>
 
-      <section className="border-y-4 border-yellow-400 bg-black text-white shadow-lg">
+      <section className="border-y-4 border-amber-400 bg-gradient-to-r from-red-950 via-red-800 to-emerald-950 text-white shadow-lg">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:py-8">
           <div className="max-w-4xl">
-            <p className="text-sm font-black uppercase tracking-[0.24em] text-yellow-400 sm:text-base">
+            <p className="text-sm font-black uppercase tracking-[0.24em] text-amber-200 sm:text-base">
               🎁 OFERTAS DE NATAL E FIM DE ANO
             </p>
             <p className="mt-2 text-xl font-black leading-tight sm:text-2xl">
               Central de cupons verificados — parceiros e marcas monitoradas
               pelo nosso radar.
             </p>
-            <p className="mt-2 text-sm font-bold text-zinc-300 sm:text-base">
+            <p className="mt-2 text-sm font-bold text-red-50 sm:text-base">
               Cupons reais, revalidados automaticamente e com marcas não
               parceiras quando a oferta vale a pena.
             </p>
@@ -387,7 +387,7 @@ export default function Home() {
 
           <Link
             href="/cupons"
-            className="inline-flex w-fit shrink-0 items-center justify-center rounded-2xl bg-yellow-400 px-8 py-4 text-base font-black uppercase tracking-wide text-black shadow-lg transition hover:-translate-y-0.5 hover:bg-yellow-300 sm:px-10 sm:py-5 sm:text-lg"
+            className="inline-flex w-fit shrink-0 items-center justify-center rounded-2xl bg-amber-300 px-8 py-4 text-base font-black uppercase tracking-wide text-red-950 shadow-lg transition hover:-translate-y-0.5 hover:bg-amber-200 sm:px-10 sm:py-5 sm:text-lg"
           >
             Ver cupons →
           </Link>
