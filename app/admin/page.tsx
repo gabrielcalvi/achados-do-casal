@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ClipboardEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import CadastroModal from "./CadastroModal";
 function normalizarTexto(valor: string) {
@@ -9,6 +9,34 @@ function normalizarTexto(valor: string) {
     .toLowerCase()
     .replace(/\s+/g, " ");
 }
+function PreviewArquivo({ arquivo }: { arquivo: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const local = URL.createObjectURL(arquivo);
+    setUrl(local);
+    return () => URL.revokeObjectURL(local);
+  }, [arquivo]);
+  return url ? <img src={url} alt="Imagem selecionada" className="h-28 w-full rounded-xl bg-white object-contain" /> : null;
+}
+
+async function comprimirPrint(arquivo: File): Promise<File> {
+  const bitmap = await createImageBitmap(arquivo);
+  try {
+    const escala = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+    canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return arquivo;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.92));
+    if (!blob || blob.type !== "image/webp" || (escala === 1 && blob.size >= arquivo.size)) return arquivo;
+    return new File([blob], arquivo.name.replace(/\.[^.]+$/, "") + ".webp", { type: blob.type });
+  } finally {
+    bitmap.close();
+  }
+}
+
 export default function AdminPage() {
   const supabase = createClient();
   const [abrirFormulario, setAbrirFormulario] = useState(false);
@@ -46,6 +74,33 @@ const totalLojas = new Set(
 const [imagem, setImagem] = useState<File | null>(null);
 const [imagensGaleria, setImagensGaleria] = useState<string[]>([]);
 const [imagensExtras, setImagensExtras] = useState<File[]>([]);
+const [processandoPrint, setProcessandoPrint] = useState(false);
+
+async function colarImagens(evento: ClipboardEvent<HTMLFormElement>) {
+  const arquivos = Array.from(evento.clipboardData.items)
+    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+    .map((item) => item.getAsFile())
+    .filter((item): item is File => item !== null);
+  if (!arquivos.length) return;
+  evento.preventDefault();
+  if (salvandoProduto || processandoPrint) return;
+  setProcessandoPrint(true);
+  try {
+    const fotos = await Promise.all(arquivos.map(async (arquivo) => {
+      const ext = arquivo.type.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+      const foto = new File([arquivo], `print-${crypto.randomUUID()}.${ext}`, { type: arquivo.type });
+      try { return await comprimirPrint(foto); } catch { return foto; }
+    }));
+    if (!imagem && !formulario.imagem) {
+      setImagem(fotos[0]);
+      setImagensExtras((atuais) => [...atuais, ...fotos.slice(1)]);
+    } else {
+      setImagensExtras((atuais) => [...atuais, ...fotos]);
+    }
+  } finally {
+    setProcessandoPrint(false);
+  }
+}
 const [editandoId, setEditandoId] = useState<number | null>(null);
   const [formulario, setFormulario] = useState({
   nome: "",
@@ -599,7 +654,14 @@ if (
   console.error(error);
   alert(error.message);
   return;
-}if (imagensExtras.length > 0) {
+}
+if (editandoId) {
+  await supabase
+    .from("produto_imagens")
+    .delete()
+    .eq("produto_id", produtoSalvo.id);
+}
+if (imagensExtras.length > 0) {
   for (let i = 0; i < imagensExtras.length; i++) {
     const arquivo = imagensExtras[i];
 
@@ -636,12 +698,6 @@ console.log({
         ordem: i + 1,
       });
   }
-}
-if (editandoId) {
-  await supabase
-    .from("produto_imagens")
-    .delete()
-    .eq("produto_id", produtoSalvo.id);
 }
 if (imagensGaleria.length > 0) {
   for (let i = 0; i < imagensGaleria.length; i++) {
@@ -1210,7 +1266,7 @@ function selecionarTodosFiltrados() {
         </button>
       </div>
 
-      <form className="mt-8 grid gap-5">
+      <form className="mt-8 grid gap-5" onPaste={colarImagens}>
 
   <input
   placeholder="Nome do produto"
@@ -1292,19 +1348,18 @@ function selecionarTodosFiltrados() {
   </div>
 )}
 
+<div tabIndex={0} className="rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50 p-5 text-center outline-none focus:ring-2 focus:ring-emerald-600">
+  <p className="font-black text-emerald-900">📋 Cole seus prints aqui (Ctrl + V)</p>
+  <p className="mt-1 text-sm text-emerald-800">Windows + Shift + S, capture a foto e cole. A primeira vira a principal e as próximas entram na galeria.</p>
+  <p role="status" className="mt-2 text-sm font-semibold text-emerald-800">{processandoPrint ? "Preparando imagem..." : `${Number(Boolean(imagem || formulario.imagem)) + imagensExtras.length + imagensGaleria.length} foto(s) no cadastro`}</p>
+</div>
 {(imagem || formulario.imagem) && (
-  <div className="mb-4 flex justify-center">
-    <img
-      src={
-        imagem
-          ? URL.createObjectURL(imagem)
-          : formulario.imagem
-      }
-      alt="Preview"
-      className="h-48 w-48 rounded-2xl border bg-white object-contain p-2 shadow"
-    />
+  <div className="mx-auto w-48 rounded-xl border p-2 text-center">
+    <p className="mb-2 text-xs font-bold">Imagem principal</p>
+    {imagem ? <PreviewArquivo arquivo={imagem} /> : <img src={formulario.imagem} alt="Imagem principal" className="h-28 w-full object-contain" />}
+    <button type="button" disabled={salvandoProduto || processandoPrint} onClick={() => { setImagem(null); setFormulario((atual) => ({...atual, imagem: ""})); }} className="mt-2 text-xs font-bold text-red-700">Remover principal</button>
   </div>
-  )}
+)}
   {imagensGaleria.length > 0 && (
   <div className="mb-6">
     <p className="mb-2 font-semibold">
@@ -1343,9 +1398,7 @@ function selecionarTodosFiltrados() {
     multiple
     accept="image/*"
     onChange={(e) =>
-      setImagensExtras(
-        Array.from(e.target.files || [])
-      )
+      setImagensExtras((atuais) => [...atuais, ...Array.from(e.target.files || [])])
     }
     className="w-full rounded-xl border p-3"
   />
@@ -1355,6 +1408,23 @@ function selecionarTodosFiltrados() {
       {imagensExtras.length} imagem(ns) selecionada(s)
     </p>
   )}
+  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+    {imagensExtras.map((arquivo, index) => (
+      <div key={`${arquivo.name}-${index}`} className="rounded-xl border p-2">
+        <PreviewArquivo arquivo={arquivo} />
+        <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-bold">
+          <button type="button" disabled={salvandoProduto || processandoPrint} onClick={() => {
+            if (!imagem && formulario.imagem) setImagensGaleria((atuais) => [formulario.imagem, ...atuais]);
+            setImagem(arquivo);
+            setImagensExtras((atuais) => atuais.flatMap((foto, i) => i === index ? (imagem ? [imagem] : []) : [foto]));
+          }} className="text-emerald-700">Principal</button>
+          <button type="button" disabled={index === 0 || salvandoProduto || processandoPrint} onClick={() => setImagensExtras((atuais) => { const copia = [...atuais]; [copia[index-1], copia[index]] = [copia[index], copia[index-1]]; return copia; })}>↑</button>
+          <button type="button" disabled={index === imagensExtras.length-1 || salvandoProduto || processandoPrint} onClick={() => setImagensExtras((atuais) => { const copia = [...atuais]; [copia[index], copia[index+1]] = [copia[index+1], copia[index]]; return copia; })}>↓</button>
+          <button type="button" disabled={salvandoProduto || processandoPrint} onClick={() => setImagensExtras((atuais) => atuais.filter((_, i) => i !== index))} className="text-red-700">Excluir</button>
+        </div>
+      </div>
+    ))}
+  </div>
 </div>
   <div className="grid grid-cols-2 gap-4">
     <input
@@ -1789,7 +1859,7 @@ function selecionarTodosFiltrados() {
   <button
   type="button"
    onClick={executarSalvamentoProduto}
-   disabled={salvandoProduto}
+   disabled={salvandoProduto || processandoPrint}
     className="rounded-xl bg-pink-500 p-4 font-black text-white hover:bg-pink-600"
 >
     {salvandoProduto
